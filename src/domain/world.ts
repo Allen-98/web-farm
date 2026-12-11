@@ -1,3 +1,5 @@
+import {dairyOpen,dairyLand,dairyBuildings,stepDairy,validateDairy} from './dairy.ts';
+import type {DairyState} from './dairy.ts';
 import {capacityUpgrades,farmCapacity,applyCapacity,workerCapacity} from './capacity.ts';
 import {cartUpgrades,cartLevel,cartFactor,createDispatch,validateDispatch} from './dispatch.ts';
 import type {DispatchState} from './dispatch.ts';
@@ -16,7 +18,7 @@ import type { ChapterState } from './chapter2.ts';
 import tuning from '../content/tuning.json' with { type: 'json' };
 import map from '../content/map.json' with { type: 'json' };
 import { inventoryUsed, transferItems, produceEgg, completeOrderPack, collectCash, collectStationCash, invest } from './economy.ts';
-import type { Inventory, Vec2, Wallet, Upgrade, Order, Station, Item } from './contracts.ts';
+import type { Inventory, Vec2, Wallet, Upgrade, Order, Station, Item, DairyItem } from './contracts.ts';
 import {withinMap,fromLinearLayout} from './layout.ts';
 
 export { tuning, map };
@@ -24,14 +26,16 @@ export const DT = 1 / tuning.simulation.tickHz;
 export const CONFIG_VERSION = 'farm-v3.4';
 export const BOOT_CASH = { x: 12, z: 15.5 };
 export const FEED = { x: 15, z: 5 };
+export const FIRST_CORN_BATCH = 16;
 export const EGG_PICKUP = { x: 12.8, z: 9.4 };
 export const LABELS: Record<string, string> = { car_counter: '开设汽车柜台', harvest_team: '雇佣收割小队', car_clerk: '雇佣搬蛋店员', walk_counter: '开设步行柜台', walk_expansion: '扩建步行柜台', harvester: '购买收割机', walk_clerk: '雇佣第二位店员' };
 export interface Actor { cash:number;task:string|null;deliveries:number; id: string; position: Vec2; bag: Inventory; path: Vec2[]; facing: Vec2; moving: boolean; job: string; cooldown: number; targetCrop: number | null; credit: number; delivering: boolean }
 export interface Crop { id: number; position: Vec2; readyAt: number; reservedBy: string | null }
 export interface FarmStation extends Station { order: Order; service: number; serial: number; lastSale: number; enabled: boolean }
 export interface FarmUpgrade extends Upgrade { position: Vec2;label?:string;job?:string }
-export interface FxEvent { kind: 'item' | 'build'; item: Item | 'cash'; amount: number; from: Vec2; to: Vec2 }
+export interface FxEvent { kind: 'item' | 'build'; item: Item | DairyItem | 'cash'; amount: number; from: Vec2; to: Vec2; receiver?: string }
 export interface World {
+  dairy?:DairyState;
   dispatch:DispatchState;telemetry:TelemetryState;
   orders:OrdersState;
   chapter: ChapterState;bakery:BakeryState;bank:{cash:number;deposited:number};logistics:{eggToPack:number;eggToOven:number;originalToOven:number;flour:number;cake:number};
@@ -68,7 +72,9 @@ export function createWorld(): World {
 }
 
 export function walkable(w: World, p: Vec2): boolean {
-  if(!withinMap(p,unlocked(w,'market_land'),unlocked(w,'bakery_land')))return false;
+  const a=dairyLand, pasture=dairyOpen(w);
+  if(!withinMap(p,unlocked(w,'market_land'),unlocked(w,'bakery_land')) && !(pasture && p.x>=a.x && p.x<=a.x+a.width && p.z>=a.z && p.z<=a.z+a.height))return false;
+  if(pasture && dairyBuildings.some(b=>(b.id==='pasture'||w.dairy!.upgrades[1].unlocked)&&p.x>b.x-.25&&p.x<b.x+b.width+.25&&p.z>b.z-.25&&p.z<b.z+b.height+.25))return false;
   for(const b of map.staticBlockers) if(p.x>b.x&&p.x<b.x+b.width&&p.z>b.z&&p.z<b.z+b.height)return false;
   for (const a of map.areas) if (a.role === 'station' && unlocked(w, a.id) && p.x > a.x - 0.25 && p.x < a.x + a.width + 0.25 && p.z > a.z - 0.25 && p.z < a.z + a.height + 0.25) return false;
   for(const b of [...chapterConfig.buildings,...bakeryConfig.buildings])if(unlocked(w,b.id)&&p.x>b.x-.25&&p.x<b.x+b.width+.25&&p.z>b.z-.25&&p.z<b.z+b.height+.25)return false;
@@ -124,7 +130,11 @@ function go(w: World, a: Actor, target: Vec2, speed: number, dt: number): void {
   followPath(w, a, speed, dt);
 }
 function fx(w: World, item: Item | 'cash', amount: number, from: Vec2, to: Vec2): void {
-  if (amount > 0 && w.events.length < 48) w.events.push({ kind: 'item', item, amount, from: point(from), to: point(to) });
+  if (amount <= 0 || w.events.length >= 48) return;
+  const receiver = to === w.player.position ? w.player : w.workers.find(a => to === a.position);
+  const event: FxEvent = { kind: 'item', item, amount, from: point(from), to: point(to) };
+  if (receiver) event.receiver = receiver.id;
+  w.events.push(event);
 }
 function harvested(w: World, crop: Crop, target: Inventory, owner: Vec2): boolean {
   if (crop.readyAt > w.time || inventoryUsed(target) >= target.capacity) return false;
@@ -163,7 +173,7 @@ function interact(w: World, dt: number): void {
   else if (w.looseCash.cash && distance(a.position, BOOT_CASH) < 1.1) mode = 'bootstrap';
   else if ((target = w.stations.find(s => s.enabled && s.pendingCash && distance(a.position, zone(s.id === 'car_counter' ? 'car_cash' : 'walk_cash')) < 1))) mode = `cash:${target.id}`;
   else if (a.position.x > 7.9 && a.position.x < 14.1 && a.position.z > 6.9 && a.position.z < 11.1 && w.ground.items.egg && used < a.bag.capacity) mode = 'eggs';
-  else if (used < a.bag.capacity && !a.bag.items.egg && !a.bag.items.gift && !a.bag.items.wheat && !a.bag.items.flour && !a.bag.items.cake && (!w.navigationTarget || (w.navigationTarget.x>=16&&w.navigationTarget.x<=24&&w.navigationTarget.z<=10)) && w.crops.some(c => c.readyAt <= w.time && distance(c.position, a.position) < 1.15)) mode = 'harvest';
+  else if (used < a.bag.capacity && !a.bag.items.egg && !a.bag.items.gift && !a.bag.items.wheat && !a.bag.items.flour && !a.bag.items.cake && !a.bag.items.milk && !a.bag.items.cheese && (!w.navigationTarget || (w.navigationTarget.x>=16&&w.navigationTarget.x<=24&&w.navigationTarget.z<=10)) && w.crops.some(c => c.readyAt <= w.time && distance(c.position, a.position) < 1.15)) mode = 'harvest';
   if (mode !== w.mode) { w.mode = mode; w.credit = 0; w.dwell = 0;w.cashRate=0; }
   if (!mode) return;
   w.dwell += dt;
@@ -271,6 +281,7 @@ export function stepWorld(w: World, move: Vec2 = { x: 0, z: 0 }): void {
     w.player.moving = distance(before, p) > 0.001; w.player.facing = point(move);
   } else { followPath(w, w.player, tuning.player.moveMetersPerSecond, dt); if (!w.player.path.length) w.navigationTarget = null; }
   interact(w, dt);
+  if(w.dairy)stepDairy(w,dt);
   for (const a of w.workers) updateWorker(w, a, dt);
   updateMachine(w, dt); productionAndSales(w, dt);updateChapter(w,dt,(item,n,from,to)=>fx(w,item,n,from,to));updateBakery(w,dt,(item,n,from,to)=>fx(w,item,n,from,to));updateOrders(w);
   recordTelemetry(w,dt,measured);
@@ -293,11 +304,11 @@ export function getGoal(w: World): Goal {
   const chapterObjective=chapterGoal(w);if(chapterObjective)return {...chapterObjective,stage};
   const cash = w.stations.filter(s => s.enabled && s.pendingCash > 0).sort((a, b) => b.pendingCash - a.pendingCash)[0];
   if (cash) return result('把赚到的钱收回来', `有 $${cash.pendingCash} 等你领取`, zone(cash.id === 'car_counter' ? 'car_cash' : 'walk_cash'));
-  if (!unlocked(w, 'harvest_team') && w.feed.items.corn === 0 && w.player.bag.items.corn > 0 && w.player.bag.items.corn < 16 && w.player.bag.items.egg === 0) {
+  if (!unlocked(w, 'harvest_team') && w.feed.items.corn === 0 && w.player.bag.items.corn > 0 && w.player.bag.items.corn < FIRST_CORN_BATCH && w.player.bag.items.egg === 0) {
     const c = w.crops.filter(c => c.readyAt <= w.time).sort((a,b) => distance(a.position,w.player.position)-distance(b.position,w.player.position))[0];
-    if(c) return result('再收一捆玉米', '先收够 16 份，再去喂小鸡', c.position);
+    if(c) return result('再收一捆玉米', `先收够 ${FIRST_CORN_BATCH} 份，再去喂小鸡`, c.position);
   }
-  if (w.player.bag.items.corn > 0 && (w.player.bag.items.corn >= 16 || w.feed.items.corn < 6 || inventoryUsed(w.player.bag) === w.player.bag.capacity)) return result('给小鸡送玉米', '站在鸡舍旁的黄色喂料区', FEED);
+  if (w.player.bag.items.corn > 0 && (w.player.bag.items.corn >= FIRST_CORN_BATCH || w.feed.items.corn < 6 || inventoryUsed(w.player.bag) === w.player.bag.capacity)) return result('给小鸡送玉米', '站在鸡舍旁的黄色喂料区', FEED);
   if (w.player.bag.items.egg > 0 && w.player.bag.items.egg < 24 && w.ground.items.egg > 0 && distance(w.player.position, EGG_PICKUP) < 1.2) return result('多装一些新鲜鸡蛋', '稍作停留，鸡蛋会自动装进背包', EGG_PICKUP);
   if (w.player.bag.items.egg > 0) {
     const s = w.stations.filter(s => s.enabled && s.stock.items.egg < s.stock.capacity).sort((a, b) => a.stock.items.egg - b.stock.items.egg)[0];
@@ -324,6 +335,7 @@ export function validateWorld(w:World,legacyV3:boolean|'v3.1'|'v3.2'=false):void
   if(w.crops.length!==48||w.production.length!==(legacyV3===true?6:f.chickens)||w.stations.length!==2||w.upgrades.length!==(legacyV3==='v3.2'?44:legacyV3==='v3.1'?30:legacyV3?24:UPGRADE_SPECS.length)||w.bakery.crops.length!==25)throw new Error('invalid world shape');
   const finite=(v:unknown):void=>{if(typeof v==='number'&&!Number.isFinite(v))throw new Error('non-finite value');if(v&&typeof v==='object')for(const child of Object.values(v))finite(child);};finite(w);
   const b=w.bakery,c=w.chapter;
+  validateDairy(w);
   const integers=[w.wallet.cash,w.bank.cash,w.bank.deposited,w.looseCash.cash,...Object.values(w.stats),...Object.values(w.logistics),b.harvested,b.milled,b.baked,b.sold,b.pendingCash,c.packed,c.retailSold,c.wholesaleSold,c.pendingCash,c.truck.loaded,c.truck.delivered,c.truck.pendingCash];
   for(const s of w.stations)integers.push(s.pendingCash,s.serial,s.order.packsRemaining);
   if(integers.some(n=>!Number.isSafeInteger(n)||n<0))throw new Error('invalid quantities');
@@ -347,14 +359,14 @@ export function validateWorld(w:World,legacyV3:boolean|'v3.1'|'v3.2'=false):void
   if(!legacyV3){validateDispatch(w);validateTelemetry(w);}
   if(!legacyV3||legacyV3==='v3.2')validateOrders(w);
   const ordered=(item:'egg'|'gift'|'cake')=>legacyV3&&legacyV3!=='v3.2'?0:w.orders.delivered[item]+(w.orders.active?.stock.items[item]??0);
-  if(w.stats.harvested!==w.feed.items.corn+w.machine.bag.items.corn+held('corn')+w.stats.produced)throw new Error('corn conservation failed');
+  if(w.stats.harvested!==w.feed.items.corn+w.machine.bag.items.corn+held('corn')+w.stats.produced+(w.dairy?w.dairy.feed+2*w.dairy.produced:0))throw new Error('corn conservation failed');
   if(w.stats.produced!==ordered('egg')+w.ground.items.egg+held('egg')+w.stations.reduce((n,s)=>n+s.stock.items.egg,0)+c.input.items.egg+c.packed*6+b.ovenEgg.items.egg+b.baked*2+w.stats.eggsSold)throw new Error('egg conservation failed');
   if(c.packed!==ordered('gift')+held('gift')+c.output.items.gift+c.stock.items.gift+c.truck.loaded+c.retailSold+c.wholesaleSold||c.wholesaleSold!==c.truck.delivered*12)throw new Error('gift conservation failed');
   if(b.harvested!==held('wheat')+b.millInput.items.wheat+b.milled*3)throw new Error('wheat conservation failed');
   if(b.milled!==held('flour')+b.flour.items.flour+b.ovenFlour.items.flour+b.baked*2)throw new Error('flour conservation failed');
   if(b.baked!==ordered('cake')+held('cake')+b.cakes.items.cake+b.stock.items.cake+b.sold)throw new Error('cake conservation failed');
   const money=availableCash(w)+w.looseCash.cash+w.workers.reduce((n,a)=>n+a.cash,0)+cashSources(w).reduce((n,p)=>n+p.amount,0)+w.upgrades.reduce((n,u)=>n+u.paid,0);
-  if(money!==50+w.stats.earned)throw new Error('cash conservation failed');
+  if(money+(w.dairy?w.dairy.cash+w.dairy.upgrades.reduce((n,u)=>n+u.paid,0):0)!==50+w.stats.earned)throw new Error('cash conservation failed');
   const only=(store:Inventory,item:Item)=>{if(Object.entries(store.items).some(([key,n])=>key!==item&&n!==0))throw new Error('invalid cargo store');};
   only(w.feed,'corn');only(w.machine.bag,'corn');only(w.ground,'egg');w.stations.forEach(s=>only(s.stock,'egg'));only(c.input,'egg');only(c.output,'gift');only(c.stock,'gift');only(b.millInput,'wheat');only(b.flour,'flour');only(b.ovenFlour,'flour');only(b.ovenEgg,'egg');only(b.cakes,'cake');only(b.stock,'cake');
 }

@@ -1,8 +1,8 @@
 {
-  "version": "0.3.3",
+  "version": "0.4.0",
   "saveVersion": "farm-v3.4",
-  "releaseId": "farm-0.3.3-20261107-compact",
-  "layout": "compact-l",
-  "art": "volume-2.5d",
-  "tests": 58
+  "releaseId": "farm-0.4.0-20261211-three",
+  "layout": "four-districts",
+  "art": "procedural-three",
+  "tests": 66
 }

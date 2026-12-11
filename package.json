@@ -1,8 +1,8 @@
 {
   "name": "web-farm",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "private": true,
-  "description": "田园小掌柜：Phaser 农场经营网页小游戏，包含三章生产链与雇员自动化。",
+  "description": "田园小掌柜，使用 Three.js 实现的四章农场经营游戏。",
   "homepage": "https://zhaocai7.cn/games/farm/",
   "repository": {
     "type": "git",
@@ -11,14 +11,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8792 --strictPort",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node tools/build-3d-preview.mjs --production",
+    "build:3d": "tsc --noEmit && node tools/build-3d-preview.mjs",
     "test": "node --test tests/*.test.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 8792 --strictPort"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
     "typescript": "5.9.3",
     "vite": "8.3.4"
   }

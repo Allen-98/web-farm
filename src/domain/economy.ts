@@ -8,8 +8,8 @@ export function inventoryUsed(store: Inventory): number {
   quantity(store.items.corn, 'corn');
   quantity(store.items.egg, 'egg');
   quantity(store.items.gift ?? 0, 'gift');
-  for(const item of ['wheat','flour','cake'] as const)quantity(store.items[item]??0,item);
-  const used = store.items.corn + store.items.egg + (store.items.gift ?? 0)+(store.items.wheat??0)+(store.items.flour??0)+(store.items.cake??0);
+  for(const item of ['wheat','flour','cake','milk','cheese'] as const)quantity(store.items[item]??0,item);
+  const used = store.items.corn + store.items.egg + (store.items.gift ?? 0)+(store.items.wheat??0)+(store.items.flour??0)+(store.items.cake??0)+(store.items.milk??0)+(store.items.cheese??0);
   quantity(used, 'inventory total');
   if (used > store.capacity) throw new RangeError('inventory exceeds capacity');
   return used;

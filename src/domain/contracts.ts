@@ -1,8 +1,9 @@
 /** Engine-neutral contracts. Quantities use non-negative safe integers. */
 export type Item = 'corn' | 'egg' | 'gift' | 'wheat' | 'flour' | 'cake';
+export type DairyItem='milk'|'cheese';
 export type Id = string;
 export interface Vec2 { x: number; z: number }
-export interface Inventory { capacity: number; items: Record<Item, number> }
+export interface Inventory { capacity: number; items: Record<Item, number> & Partial<Record<DairyItem,number>> }
 export interface Wallet { cash: number }
 export interface CashPile { cash: number }
 export interface Order { id: Id; packsRemaining: number; eggsPerPack: number; cashPerPack: number }

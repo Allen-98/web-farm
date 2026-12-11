@@ -29,3 +29,6 @@ id_ed25519
 *.zip
 .DS_Store
 Thumbs.db
+
+# Standalone local preview; the published copy is tracked in dist/.
+preview-3d-dist/
