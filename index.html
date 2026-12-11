@@ -13,7 +13,7 @@
     <div id="pin-leader" hidden aria-hidden="true"></div>
     <button type="button" id="action-pin" hidden></button>
     <header class="farm-brand">
-      <div class="brand-mark" aria-hidden="true"><i></i><b></b><span></span></div>
+      <div class="owner-badge" data-picture="hero" aria-hidden="true"></div>
       <div><h1>田园小掌柜</h1><p id="region-name">第一章 ／ 鸡蛋农场</p></div>
     </header>
     <div class="farm-tools" role="group" aria-label="钱包与游戏设置">
@@ -26,12 +26,12 @@
     </div>
     <section class="task-panel" aria-label="当前任务">
       <button type="button" id="goal" title="自动前往当前任务">
-        <span class="task-label"><i aria-hidden="true"></i>当前任务<small id="task-step" hidden></small></span>
+        <span id="goal-art" aria-hidden="true"></span><span class="task-label"><i aria-hidden="true"></i>当前任务<small id="task-step" hidden></small></span>
         <strong id="goal-title">领取启动资金</strong>
         <span id="goal-detail">走到现金堆旁，领钱开设柜台。</span>
         <span class="go-arrow" aria-hidden="true"><i></i>前往</span>
       </button>
-      <button type="button" id="farm-book">经营手册</button>
+      <div class="field-shortcuts"><button type="button" id="farm-book">经营手册</button><button type="button" id="progress-open">存档</button></div>
     </section>
     <section class="knapsack" aria-label="背筐与货物">
       <div class="knapsack-icon" aria-hidden="true"><i></i></div>
@@ -55,17 +55,29 @@
       </div>
     </section>
     <dialog id="ledger" aria-labelledby="ledger-title">
-      <header><div><small id="save-status"></small><h2 id="ledger-title">经营手册</h2></div><button id="ledger-close" type="button">返回农场</button></header>
+      <header><span data-picture="book" class="book-cover-art"></span><div><small id="save-status"></small><h2 id="ledger-title">经营手册</h2></div><button id="ledger-progress">存档</button><button type="button" id="ledger-close" type="button">返回农场</button></header>
       <nav id="ledger-tabs" aria-label="经营分类"></nav>
-      <section data-page="地图"><div id="region-routes"></div><p id="region-inventory"></p><div id="site-routes"></div>
+      <section data-page="地图"><div id="region-routes"></div><h3 class="folio-heading">生产路线</h3><div id="recipe-strip"></div><p id="region-inventory"></p><h3 class="folio-heading">前往设施</h3><div id="site-routes"></div>
         <details><summary>独立章节试玩</summary><p>以下入口使用样例进度，不写入你的农场存档。</p><div class="visit-links"><a href="?visit=market">乡间集市</a><a href="?visit=bakery">烘焙工坊</a><a href="?visit=dairy">奶牛牧场</a><a href="?">返回自己的农场</a></div></details></section>
-      <section data-page="员工与升级" hidden><p id="staff-balance"></p><div id="staff-options"></div><div id="staff-roster"></div><p id="capacity-summary"></p><div id="capacity-options"></div></section>
+      <section data-page="员工与升级" hidden><p id="staff-balance"></p><h3 class="folio-heading">招募与建设</h3><div id="staff-options"></div><h3 class="folio-heading">在岗员工</h3><div id="staff-roster"></div><h3 class="folio-heading">农场扩建</h3><div id="capacity-summary"></div><div id="capacity-options"></div></section>
       <section data-page="加工" id="operations-options" hidden></section><section data-page="订单" hidden><p id="order-summary"></p><div id="order-options"></div></section>
       <section data-page="物流" id="dispatch-options" hidden></section><section data-page="产能" id="telemetry-options" hidden></section>
+    </dialog>
+    <dialog id="progress-menu" aria-labelledby="progress-title">
+      <header class="folio-head"><span data-picture="save"></span><div><h2 id="progress-title">农场存档</h2><p id="progress-scope"></p></div></header>
+      <div id="progress-snapshot"></div><p id="progress-feedback" role="status" aria-live="polite"></p>
+      <div class="progress-actions"><button id="manual-save" class="primary" type="button">立即存档</button><button id="progress-reset" type="button">从头开始</button></div>
+      <a id="leave-sample" href="?" hidden>回到我的农场</a><button type="button" class="folio-return" id="progress-close">返回</button>
+    </dialog>
+    <dialog id="confirm-reset" aria-labelledby="reset-title">
+      <header class="folio-head"><span data-picture="reset"></span><h2 id="reset-title">从头开始？</h2></header>
+      <p id="reset-description">将替换这个浏览器里的三维农场存档，从第一章领取开摊本钱开始。</p>
+      <p id="reset-error" role="alert" hidden></p><div class="progress-actions"><button id="cancel-reset" type="button" autofocus>保留进度</button><button id="apply-reset" type="button">确认重开</button></div>
     </dialog>
     <dialog id="pause-menu" aria-labelledby="pause-title">
       <div class="modal-kicker">鸡蛋农场</div><h2 id="pause-title">休息一下</h2>
       <p>轻点地面或场景指示牌前往。触屏拖动摇杆可微调方向，松手停下。电脑也可用方向键或 WASD 移动。总览中拖动画面可查看农场。</p>
+      <button type="button" id="pause-progress" class="secondary">存档与进度</button>
       <button type="button" id="resume" class="primary">继续经营</button>
       <p><a href="https://zhaocai7.cn/games/">返回游戏项目页</a></p>
     </dialog>

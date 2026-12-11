@@ -1,3 +1,5 @@
+import {picture,subject} from './journal-art.ts';
+import {routeDiagram,staffCards,illustratePage} from './journal-cards.ts';
 import type {World} from '../domain/world.ts';
 import type {Vec2} from '../domain/contracts.ts';
 import {nextUpgrade,purchaseUpgrade,unlocked} from '../domain/world.ts';
@@ -23,10 +25,11 @@ export function setupBook(w:World,actions:{pause:(v:boolean)=>void;save:()=>void
   const buy=(id:string)=>{if(purchaseUpgrade(w,id)){actions.save();show(current);}};
   function map(){
     routes.replaceChildren();sites.replaceChildren();
-    for(const [title,at,enabled] of [
-      ['鸡蛋农场',REGION_CENTERS.farm,true],['乡间集市',REGION_CENTERS.market,unlocked(w,'market_land')],
-      ['烘焙工坊',REGION_CENTERS.bakery,unlocked(w,'bakery_land')],['奶牛牧场',dairyPoints.feed,dairyOpen(w)],
-    ] as const){const b=button(title,()=>locate(at));b.disabled=!enabled;routes.append(b);}
+    for(const [title,at,enabled,key] of [
+      ['鸡蛋农场',REGION_CENTERS.farm,true,'farm'],['乡间集市',REGION_CENTERS.market,unlocked(w,'market_land'),'marketScene'],
+      ['烘焙工坊',REGION_CENTERS.bakery,unlocked(w,'bakery_land'),'bakeryScene'],['奶牛牧场',dairyPoints.feed,dairyOpen(w),'dairyScene'],
+    ] as const){const b=button(title,()=>locate(at));b.disabled=!enabled;b.prepend(picture(key,'region-art'));
+      const state=document.createElement('small');state.textContent=enabled?'前往 ↗':'待开拓';b.append(state);routes.append(b);}
     const next=nextUpgrade(w)??nextDairy(w);
     if(next){const s=buildPrice(next);sites.append(button(s.name+' · '+s.price,()=>locate(next.position)));}
     const cash=cashSources(w).filter(s=>s.amount>0).sort((a,b)=>b.amount-a.amount)[0];
@@ -39,7 +42,13 @@ export function setupBook(w:World,actions:{pause:(v:boolean)=>void;save:()=>void
       ['谷仓取玉米',dairyPoints.grain,dairyOpen(w)],['牛槽添料',dairyPoints.feed,dairyOpen(w)],['收鲜奶',dairyPoints.milk,dairyOpen(w)],['乳品上架',dairyPoints.shelf,dairyOpen(w)],['乳品收款',dairyPoints.till,dairyOpen(w)],['倒奶制酪',dairyPoints.vat,!!w.dairy?.upgrades[1].unlocked],['取奶酪',dairyPoints.cheese,!!w.dairy?.upgrades[1].unlocked]
     ];
     for(const [title,at,enabled] of work)if(enabled)sites.append(button(title,()=>locate(at)));
+    for(const b of Array.from(sites.children))b.prepend(picture(subject(b.textContent??'')));
+    const strip=document.getElementById('recipe-strip')!;
     const d=w.dairy;
+    if(dairyOpen(w))routeDiagram(strip,[['corn','2 份玉米'],['milk','1 瓶奶'],['cash','28 元']]);
+    else if(unlocked(w,'bakery_land'))routeDiagram(strip,[['wheat','小麦'],['flour','面粉 + 鸡蛋'],['cake','蛋糕']]);
+    else if(unlocked(w,'market_land'))routeDiagram(strip,[['egg','6 枚鸡蛋'],['gift','1 个礼盒'],['truck','批发']]);
+    else routeDiagram(strip,[['corn','收玉米'],['barn','喂鸡'],['egg','收鸡蛋'],['market','摆摊']]);
     document.querySelector('#region-inventory')!.textContent=d&&dairyOpen(w)?
       '牛槽 '+d.feed+' 份玉米 · 可取鲜奶 '+d.milk+' 瓶 · 可取奶酪 '+d.cheese+' 轮 · 待收 '+d.cash+' 元。'+
       (!d.upgrades[1].unlocked?'鲜奶已售 '+d.milkSold+' 瓶，卖出 3 瓶可建奶酪坊。':!d.upgrades[2].unlocked?'奶酪已售 '+d.cheeseSold+' 轮，卖出 1 轮可添置第二头奶牛。':'两头奶牛都已入栏，产奶速度翻倍。已售鲜奶 '+d.milkSold+' 瓶、奶酪 '+d.cheeseSold+' 轮。'):
@@ -53,7 +62,7 @@ export function setupBook(w:World,actions:{pause:(v:boolean)=>void;save:()=>void
       const card=document.createElement('article'),heading=document.createElement('h3'),summary=document.createElement('p');
       heading.textContent=label;summary.textContent=detail;card.append(heading,summary);
       for(const [name,at] of routes)card.append(button(name,()=>locate(at)));
-      panel.append(card);
+      card.prepend(picture(label.includes('奶酪')?'cheese':label.includes('乳品')?'milk':'cow','facility-plate'));panel.append(card);
     }
     if(report){
       entry('牧场产销','已产鲜奶 '+d.produced+' 瓶，压成奶酪 '+d.pressed+' 轮。乳品累计销售 '+(d.milkSold*28+d.cheeseSold*78)+' 元，待收 '+d.cash+' 元。',[['去乳品铺',dairyPoints.till]]);
@@ -68,13 +77,15 @@ export function setupBook(w:World,actions:{pause:(v:boolean)=>void;save:()=>void
     for(const page of pages)page.hidden=page.dataset.page!==which;
     for(const tab of Array.from(tabs.children))tab.setAttribute('aria-pressed',String(tab.textContent===which));
     if(which==='地图')map();
-    if(which==='员工与升级')renderStaff(w,buy);
+    if(which==='员工与升级'){renderStaff(w,buy);staffCards(w);}
     if(which==='加工'){renderOperations(w,buy,locate);dairyPage(false);}
     if(which==='订单')renderOrders(w,id=>{if(acceptOrder(w,id)){actions.save();show(which);}},()=>{claimOrder(w);actions.save();show(which);},()=>locate(ORDER_POINT));
     if(which==='物流')renderDispatch(w,buy,(refresh=true)=>{actions.save();if(refresh)show(which);});
     if(which==='产能'){renderProductionReport(w,locate);dairyPage(true);}
+    illustratePage(w,which);dialog.scrollTop=0;
   }
-  pages.forEach(p=>tabs.append(button(p.dataset.page!,()=>show(p.dataset.page!))));
+  const sections:Record<string,string>={'地图':'farm','员工与升级':'egg_courier','加工':'mill','订单':'orders','物流':'truck','产能':'chart'};
+  pages.forEach(p=>{const label=p.dataset.page!,b=button(label,()=>show(label));b.prepend(picture(sections[label]));tabs.append(b);});
   const open=(section=current)=>{actions.pause(true);actions.save();show(section);dialog.showModal();};
   document.getElementById('farm-book')!.onclick=()=>open();
   document.getElementById('ledger-close')!.onclick=close;

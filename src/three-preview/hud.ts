@@ -1,6 +1,8 @@
+import {picture,subject} from './journal-art.ts';
 import type { World } from '../domain/world.ts';
 import { inventoryUsed } from '../domain/economy.ts';
 import './hud.css';
+import './journal.css';
 import {regionName} from './districts.ts';
 import {availableCash} from '../domain/finance.ts';
 
@@ -59,8 +61,12 @@ export class PreviewHud {
   private readonly eggs = element('eggs');
   private readonly cargoFill = element('cargo-fill');
   private lastFill = -1;
+  private lastSubject='';
+  private lastExtra='';
 
   constructor(actions: HudActions) {
+    document.querySelectorAll<HTMLElement>('[data-picture]').forEach(node=>node.append(picture(node.dataset.picture!)));
+    element('farm-book').prepend(picture('book'));element('progress-open').prepend(picture('save'));
     this.goal.addEventListener('click', actions.navigate);
     element('overview').addEventListener('click', actions.toggleOverview);
     element('sound').addEventListener('click', actions.toggleSound);
@@ -82,15 +88,24 @@ export class PreviewHud {
       actions.continuePlaying();
     });
     element('load-retry').addEventListener('click', () => window.location.reload());
+    element('extra-cargo').hidden=true;
     this.setMuted(true);
   }
 
   update(world: World, objective: PreviewObjective): void {
     write(element('region-name'),regionName(world));
     const cargo=world.player.bag.items;
-    const extra=([['gift','礼盒'],['wheat','小麦'],['flour','面粉'],['cake','蛋糕'],['milk','鲜奶'],['cheese','奶酪']] as const)
-      .filter(([k])=>cargo[k]).map(([k,n])=>n+' '+cargo[k]).join(' · ');
-    const extraNode=element('extra-cargo');extraNode.hidden=!extra;write(extraNode,extra);
+    const goods=([['gift','礼盒'],['wheat','小麦'],['flour','面粉'],['cake','蛋糕'],['milk','鲜奶'],['cheese','奶酪']] as const).filter(([k])=>cargo[k]);
+    const extra=goods.map(([k])=>k+':'+cargo[k]).join(',');
+    if(extra!==this.lastExtra){
+      this.lastExtra=extra;
+      const extraNode=element('extra-cargo');extraNode.hidden=!goods.length;extraNode.replaceChildren();
+      for(const [key,name] of goods){
+        const chip=document.createElement('span');chip.append(picture(key),name+' '+cargo[key]);extraNode.append(chip);
+      }
+    }
+    const icon=objective.step?['','cash','market','corn','corn','egg','egg','cash'][objective.step]:subject(objective.title);
+    if(icon!==this.lastSubject){element('goal-art').replaceChildren(picture(icon));this.lastSubject=icon;}
     write(this.goalTitle, objective.title);
     write(this.goalDetail, objective.detail);
     const showStep = objective.step !== undefined && objective.steps !== undefined && objective.steps > 0;

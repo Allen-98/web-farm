@@ -1,3 +1,4 @@
+import {setupProgress} from './progress-menu.ts';
 import {createDairy} from '../domain/dairy.ts';
 import type {World} from '../domain/world.ts';
 import samples from './chapter-samples.json' with {type:'json'};
@@ -36,9 +37,9 @@ async function run(world:World,sound:BrowserPlatform,canvas:HTMLCanvasElement,sa
   const status=document.getElementById('save-status')!;
   let restarting=false;
   function save(){
-    if(restarting)return;
-    if(sample){status.textContent='独立章节试玩';return;}
-    status.textContent=sound.save(world)?'本机进度已保存':sound.loadFailed?'旧存档读取失败，已保留':'当前浏览器未能保存进度';
+    if(restarting)return status.textContent??'';
+    if(sample)return status.textContent='独立章节试玩';
+    return status.textContent=sound.save(world)?'已存档 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):sound.staleProgress?'其他页面已重开农场，请刷新此页':sound.loadFailed?'旧存档读取失败，已保留':'当前浏览器未能保存进度';
   }
   let savedAt=world.time;
   const resolution = new PreviewResolution();
@@ -48,6 +49,7 @@ async function run(world:World,sound:BrowserPlatform,canvas:HTMLCanvasElement,sa
   let book:ReturnType<typeof setupBook>;
   let paused = false;
   let resultOpen = false;
+  let progressOpen=false;
   let firstDeliveryDone = collectedSales(world)>=firstTrayPrice;
   let chapterDone = unlocked(world,'walk_clerk');
   let contextLost = false;
@@ -59,7 +61,7 @@ async function run(world:World,sound:BrowserPlatform,canvas:HTMLCanvasElement,sa
   let activeGoal = previewGoal(world, firstDeliveryDone);
 
   function running(): boolean {
-    return started && !paused && !resultOpen && !document.hidden && !contextLost;
+    return started && !paused && !progressOpen && !resultOpen && !document.hidden && !contextLost;
   }
   function resetInput(): void {
     accumulated = 0;
@@ -102,12 +104,17 @@ async function run(world:World,sound:BrowserPlatform,canvas:HTMLCanvasElement,sa
     navigate: goToTask, toggleOverview,
     toggleSound: () => hud.setMuted(!sound.toggleAudio()),
     pause: () => pause(true), resume: () => pause(false),
-    restart: () => {
-      if(!sample&&!window.confirm('重新开始会清除这份三维农场进度，确定继续吗？'))return;
-      restarting=true;
-      if(!sample){sound.clear();const fresh=createWorld();fresh.dairy=createDairy();sound.save(fresh);}
-      window.location.reload();
-    }, continuePlaying,
+    restart:()=>progress.ask(),continuePlaying,
+  });
+  const progress=setupProgress(world,sample,{
+    save,hold:value=>{progressOpen=value;resetInput();},
+    restart:()=>{
+      if(!sample){
+        const fresh=createWorld();fresh.dairy=createDairy();
+        if(!sound.restartWith(fresh))return false;
+      }
+      restarting=true;window.location.reload();return true;
+    }
   });
 
   function showResult(completeChapter: boolean): void {
@@ -147,7 +154,7 @@ async function run(world:World,sound:BrowserPlatform,canvas:HTMLCanvasElement,sa
       view.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
     }, { passive: false });
     window.addEventListener('keydown', e => {
-      if(document.querySelector<HTMLDialogElement>('#ledger')!.open)return;
+      if(progressOpen||document.querySelector<HTMLDialogElement>('#ledger')!.open)return;
       if (e.code === 'Escape' && !e.repeat && !resultOpen) {
         e.preventDefault();
         pause(!paused);

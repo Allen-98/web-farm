@@ -1,6 +1,6 @@
 {
   "name": "web-farm",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "田园小掌柜，使用 Three.js 实现的四章农场经营游戏。",
   "homepage": "https://zhaocai7.cn/games/farm/",

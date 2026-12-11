@@ -50,6 +50,7 @@ export function renderProductionReport(w:World,locate:(at:Vec2)=>void):void {
   for(const [label,key]of [['玉米收获','corn'],['鸡蛋产出','egg'],['鸡蛋消耗 / 交货','eggUsed'],['小麦收获','wheat'],['面粉产出','flour'],['礼盒产出','gift'],['蛋糕产出','cake'],['营业与订单收入','revenue']]as const){const card=node('div');card.append(node('small',label),node('b',`${r.flow[key]}${key==='revenue'?' 金币':' 份'}`),node('small',`折合 ${r.duration?(r.flow[key]*60/r.duration).toFixed(1):'—'} / 分钟`));flows.append(card);}root.append(flows);
   if(!r.rows.length)root.append(node('p','建设第一座柜台后开始记录设施开工情况。'));
   for(const f of r.rows){const card=node('article','','facility-card'),heading=node('div','','facility-heading');heading.append(node('b',f.name),node('span',`开工 ${(f.utilization*100).toFixed(0)}%`,f.utilization<.6?'status-warn':'status-good'));
+    card.dataset.facility=f.id;
     const progress=node('progress');progress.max=1;progress.value=f.utilization;progress.setAttribute('aria-label',`${f.name}实际开工率`);
     card.append(heading,progress,node('p',`实际 ${f.cycles} 批 · ${f.perMinute.toFixed(1)} 批/分 · 理论满负荷 ${(60/f.seconds).toFixed(1)} 批/分`),node('small',`供料 / 配送等待 ${f.missing.toFixed(1)} 秒 · 仓满停工 ${f.full.toFixed(1)} 秒 · 本设施样本 ${f.observed.toFixed(1)} 秒`),node('p',f.advice,'bottleneck-advice'));
     const b=node('button','前往处理 ↗');b.addEventListener('click',()=>locate(f.position));card.append(b);root.append(card);

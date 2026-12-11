@@ -9,6 +9,8 @@ export class BrowserPlatform {
   muted=true;
   lastNote=0;
   storageAvailable=true;
+  private generation:string|null=null;
+  staleProgress=false;
   loadFailed=false;
   migratedFrom:string|null=null;
   load():World|null{
@@ -16,6 +18,7 @@ export class BrowserPlatform {
       const raw=localStorage.getItem(this.saveKey);if(!raw)return null;
       const envelope=JSON.parse(raw);
       if(envelope.schemaVersion!==1||![CONFIG_VERSION,'farm-v1.0','farm-v2.0','farm-v3.0','farm-v3.1','farm-v3.2','farm-v3.3'].includes(envelope.configVersion)||envelope.configVersion!==envelope.world?.version)throw new Error('Unsupported saved progress');
+      this.generation=envelope.generation??null;
       const migrated=envelope.configVersion!==CONFIG_VERSION;
       const w=migrateWorld(envelope.world as World);
       if(migrated){const suffix=envelope.configVersion==='farm-v1.0'?'v1-before-chapter2':envelope.configVersion==='farm-v2.0'?'v2-before-chapter3':envelope.configVersion==='farm-v3.3'?'v3.3-before-compact-map':envelope.configVersion==='farm-v3.2'?'v3.2-before-dispatch':envelope.configVersion==='farm-v3.1'?'v3.1-before-orders':'v3-before-capacity';const key=`${this.saveKey}.backup.${suffix}`;if(!localStorage.getItem(key))localStorage.setItem(key,raw);this.migratedFrom=envelope.configVersion;}
@@ -28,9 +31,32 @@ export class BrowserPlatform {
   }
   save(w:World):boolean{
     if(this.loadFailed)return false;
-    try{validateWorld(w);const payload=JSON.stringify({schemaVersion:1,configVersion:CONFIG_VERSION,world:{...w,events:[]}});localStorage.setItem(`${this.saveKey}.pending`,payload);localStorage.setItem(this.saveKey,payload);localStorage.removeItem(`${this.saveKey}.pending`);return true;}catch{this.storageAvailable=false;return false;}
+    try{
+      if(this.generation!==null || this.saveKey!==SAVE_KEY){
+        const raw=localStorage.getItem(this.saveKey);
+        const current=raw?JSON.parse(raw).generation??null:null;
+        if(current!==this.generation){this.staleProgress=true;return false;}
+      }
+      return this.writeWorld(w,this.generation);
+    }catch{this.storageAvailable=false;return false;}
   }
-  clear():void{this.loadFailed=false;try{localStorage.removeItem(this.saveKey);localStorage.removeItem(`${this.saveKey}.pending`);}catch{this.storageAvailable=false;}}
+  private writeWorld(w:World,generation:string|null):boolean{
+    validateWorld(w);
+    const payload=JSON.stringify({schemaVersion:1,configVersion:CONFIG_VERSION,generation,world:{...w,events:[]}});
+    // Replacing a single localStorage value is atomic, including quota failures.
+    localStorage.setItem(this.saveKey,payload);
+    this.storageAvailable=true;
+    return true;
+  }
+  restartWith(w:World):boolean{
+    try{
+      const generation=Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16).padStart(8,'0')).join('');
+      this.writeWorld(w,generation);
+      this.generation=generation;this.loadFailed=false;this.staleProgress=false;
+      return true;
+    }catch{this.storageAvailable=false;return false;}
+  }
+  clear():void{this.loadFailed=false;this.generation=null;this.staleProgress=false;try{localStorage.removeItem(this.saveKey);localStorage.removeItem(`${this.saveKey}.pending`);}catch{this.storageAvailable=false;}}
   toggleAudio():boolean{this.muted=!this.muted;if(!this.muted){this.audio??=new AudioContext();void this.audio.resume();}return !this.muted;}
   play(kind:string):void{
     if(this.muted||!this.audio||this.audio.state!=='running'||this.audio.currentTime-this.lastNote<.07)return;

@@ -37,3 +37,16 @@ test('restoring an older layout relocates investment pads while preserving progr
   assert.deepEqual(restored.upgrades.map(({position,...u})=>u),w.upgrades.map(({position,...u})=>u));
   assert.deepEqual(restored.player.bag,w.player.bag);assert.equal(restored.tick,w.tick);validateWorld(restored);
 });
+
+test('starting a new 3D farm is atomic and an older open tab cannot restore its progress',()=>{
+  const key='farm-and-flow.three.v1',data=new Map([['farm-and-flow.save.v1','classic']]);
+  let blocked=false;
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{if(blocked)throw Error('quota');data.set(k,v);}};
+  const one=new BrowserPlatform(key),two=new BrowserPlatform(key),old=createWorld();
+  stepWorld(old);assert.equal(one.save(old),true);two.load();
+  const before=data.get(key);blocked=true;assert.equal(one.restartWith(createWorld()),false);assert.equal(data.get(key),before);
+  blocked=false;assert.equal(one.restartWith(createWorld()),true);
+  const fresh=data.get(key);assert.equal(JSON.parse(fresh).world.tick,0);
+  assert.equal(two.save(old),false);assert.equal(data.get(key),fresh);assert.equal(data.get('farm-and-flow.save.v1'),'classic');
+  assert.ok(new BrowserPlatform(key).load());
+});

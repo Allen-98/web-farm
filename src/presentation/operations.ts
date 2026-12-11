@@ -9,7 +9,7 @@ export function renderOperations(w:World,purchase:(id:string)=>void,locate:(at:V
   const statuses=facilityStatuses(w);
   if(!statuses.length)root.textContent='先建设汽车柜台，开启设施经营。';
   for(const f of statuses){
-    const card=document.createElement('article');card.className='facility-card';
+    const card=document.createElement('article');card.className='facility-card';card.dataset.facility=f.id;
     const header=document.createElement('div'),title=document.createElement('b'),status=document.createElement('span');
     header.className='facility-heading';title.textContent=`${f.name} Lv.${f.level}`;status.textContent=f.state;status.className=f.blocked?'status-warn':'status-good';header.append(title,status);
     const copy=document.createElement('p');copy.textContent=f.detail;
